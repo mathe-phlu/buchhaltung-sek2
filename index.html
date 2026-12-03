@@ -1738,8 +1738,15 @@ function unterschiede(alt, neu) { const f = {}; for (const [k, v] of Object.entr
 
 /* Praktikum / Arbeit */
 function praktikumNeu(sid, art) { const n = umfangZahl(sollUmfang(D.studis[sid], art)); praktikumDialog(null, { student: sid, art, status: "offen", umfang: n ? n + " L" : "", doz: [] }); }
+/* ＋ neu aus dem Praktikum: Eingaben als Entwurf mitnehmen, damit nichts verloren geht */
+function pxlAusPraktikum(id, bms) {
+  const e = praktikumFormular(); if (e.semester === null) delete e.semester;
+  S.entwurf = e; S.nachPxl = id; S.nachBms = bms;
+  if (!id) S.vorlage = Object.assign({}, S.vorlage, e);
+  pxlDialog(null, bms ? "BMS" : undefined);
+}
 function praktikumDialog(id, vorlage) {
-  const p = id ? D.praktika[id] : vorlage, s = D.studis[p.student], istP = ART[p.art].praktikum, sems = semesterListe();
+  const p = id ? Object.assign({}, D.praktika[id], vorlage || {}) : vorlage, s = D.studis[p.student], istP = ART[p.art].praktikum, sems = semesterListe();
   const pxlOpts = [["", "–"], ...Object.values(D.pxl).sort((a, b) => a.name.localeCompare(b.name)).map((x) => [x.id, `${x.name} ${x.vorname} – ${schuleKurz(x)} (${x.kanton})`])];
   const x = D.pxl[p.pxl];
   const sel = (idn, wert, opts, extra = "") => `<select id="${idn}" ${extra}>${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(wert ?? "") === String(v) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
@@ -1754,7 +1761,7 @@ function praktikumDialog(id, vorlage) {
     </div>
     ${istP ? `
     <div class="abschnitt"><h4>Praxislehrperson</h4>
-      <div style="display:flex;gap:6px"><select id="f_pxl" style="flex:1;min-width:0" onchange="$('#pxlinfo').innerHTML = pxlInfoFeld(this.value)">${pxlOpts.map(([v, t]) => `<option value="${esc(v)}" ${(p.pxl || "") === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><button class="klein" title="PxL ist noch nicht in der Liste" onclick="S.nachPxl = '${id || ""}'; S.nachBms = false; pxlDialog()">＋ neu</button></div>
+      <div style="display:flex;gap:6px"><select id="f_pxl" style="flex:1;min-width:0" onchange="$('#pxlinfo').innerHTML = pxlInfoFeld(this.value)">${pxlOpts.map(([v, t]) => `<option value="${esc(v)}" ${(p.pxl || "") === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><button class="klein" title="PxL ist noch nicht in der Liste" onclick="pxlAusPraktikum('${id || ""}', false)">＋ neu</button></div>
       <div id="pxlinfo" style="margin-top:3px">${pxlInfoFeld(p.pxl)}</div>
       ${!p.pxl && p.pxlText ? `<div class="mini">aus Excel: ${esc(p.pxlText)}${p.pxlOrt ? " · " + esc(p.pxlOrt) : ""} – nicht in der PxL-Liste (＋ neu)</div>` : ""}
       ${p.art === "BP" && bpHinweis(p) ? `<div class="klein" style="margin-top:3px"><b>${esc(bpHinweis(p))}</b></div>` : ""}
@@ -1783,7 +1790,7 @@ function praktikumDialog(id, vorlage) {
       ${p.art === "DP" ? `<input type="hidden" id="f_art" value="DP">` : auswahl("f_art", "Art", p.art, ARTEN.filter((a) => a.k !== "DP" && a.praktikum === istP).map((a) => [a.k, a.k + " · " + a.name]))}
       ${istP ? `${feld("f_umfang", p.art === "BP" ? "Umfang (ganzes BP)" : "Umfang", p.umfang, "text", `placeholder="${esc(sollUmfang(s, p.art))}"`)}${p.umfangNotiz ? `<label></label><span class="mini">aus Excel: ${esc(p.umfangNotiz)}</span>` : ""}${feld("f_wunsch", "Wunsch (Zeit/Ort)", p.wunsch)}
       <label>aeB</label><label class="ohne"><input type="checkbox" id="f_aeb" ${p.aeb ? "checked" : ""}> Besuch in der eigenen Klasse</label>
-      ${p.art === "BP" ? `<label>Synergie BMS</label><div><label class="ohne"><input type="checkbox" id="f_bms" ${p.bms ? "checked" : ""}> Teil des BP an BMS / Berufsfachschule</label> <select id="f_bmsPxl" oninput="if (this.value) $('#f_bms').checked = true"><option value="">PxL an der BMS –</option>${Object.values(D.pxl).filter((y) => y.schultyp !== "Gymnasium").sort((a, b) => a.name.localeCompare(b.name)).map((y) => `<option value="${y.id}" ${p.bmsPxl === y.id ? "selected" : ""}>${esc(y.name + " " + y.vorname)} – ${esc(schuleKurz(y))}</option>`).join("")}</select> <button class="klein" title="PxL an der BMS ist noch nicht in der Liste" onclick="S.nachPxl = '${id || ""}'; S.nachBms = true; pxlDialog(null, 'BMS')">＋ neu</button> <input id="f_bmsText" value="${esc(p.bmsText || "")}" placeholder="oder Ort" size="12" oninput="if (this.value.trim()) $('#f_bms').checked = true"> <input id="f_bmsUmfang" value="${esc(p.bmsUmfang || "")}" placeholder="18 L" size="5" title="Umfang des BMS-Teils" oninput="if (this.value.trim()) $('#f_bms').checked = true"><div class="mini">${esc(synergieRegel(s).text)} · damit gilt Wahlpflicht Berufspädagogik (IVA entfällt)</div></div>
+      ${p.art === "BP" ? `<label>Synergie BMS</label><div><label class="ohne"><input type="checkbox" id="f_bms" ${p.bms ? "checked" : ""}> Teil des BP an BMS / Berufsfachschule</label> <select id="f_bmsPxl" oninput="if (this.value) $('#f_bms').checked = true"><option value="">PxL an der BMS –</option>${Object.values(D.pxl).filter((y) => y.schultyp !== "Gymnasium").sort((a, b) => a.name.localeCompare(b.name)).map((y) => `<option value="${y.id}" ${p.bmsPxl === y.id ? "selected" : ""}>${esc(y.name + " " + y.vorname)} – ${esc(schuleKurz(y))}</option>`).join("")}</select> <button class="klein" title="PxL an der BMS ist noch nicht in der Liste" onclick="pxlAusPraktikum('${id || ""}', true)">＋ neu</button> <input id="f_bmsText" value="${esc(p.bmsText || "")}" placeholder="oder Ort" size="12" oninput="if (this.value.trim()) $('#f_bms').checked = true"> <input id="f_bmsUmfang" value="${esc(p.bmsUmfang || "")}" placeholder="18 L" size="5" title="Umfang des BMS-Teils" oninput="if (this.value.trim()) $('#f_bms').checked = true"><div class="mini">${esc(synergieRegel(s).text)} · damit gilt Wahlpflicht Berufspädagogik (IVA entfällt)</div></div>
       <label>Verkürzt</label><label class="ohne"><input type="checkbox" id="f_verkuerzt" ${p.verkuerzt ? "checked" : ""}> wegen Unterrichtserfahrung (bewilligt durch Studiengangsleitung)</label>` : ""}` : ""}</div>
       ${p.excel ? `<details><summary class="klein leise">Text aus der Excel-Liste</summary><div class="excel">${esc(p.exceldoz ? p.exceldoz.replace(/\n/g, " ") + "\n" : "")}${esc(p.excel)}</div>${p.hinweisImport ? `<div class="mini">${esc(p.hinweisImport)}</div>` : ""}</details>` : ""}
       ${id ? verlaufHtml("praktikum", id) : ""}</details>`;
@@ -1799,15 +1806,39 @@ function pxlInfoFeld(xid) {
     <div class="klein">${x.mail ? pxlKontakt(x) : `<input id="f_pxlMail" type="email" placeholder="E-Mail von ${esc(pxlKurz(x))} ergänzen" style="width:100%">`}${x.mail && !x.tel ? "" : ""}</div>
     ${!x.mail ? `<input id="f_pxlTel" placeholder="Telefon" value="${esc(x.tel || "")}" style="margin-top:3px;width:180px">` : ""}`;
 }
-async function praktikumSpeichern(id, sid) {
+/* Was gerade im Praktikum-Fenster steht (ohne zu speichern) – auch als Entwurf, wenn man zwischendurch eine PxL anlegt */
+function praktikumFormular() {
   const v = (k) => { const el = $("#f_" + k); return el ? el.value.trim() : undefined; };
   const art = v("art"), neu = { art, hinweis: v("hinweis") ?? "", semester: semNorm(v("semester")), doz: art === "DP" ? (D.einst.team || []).map((t) => t.kuerzel) : gewaehlteDoz("f_doz"), vertretung: art === "DP" ? [] : gewaehlteDoz("f_vertretung"), status: v("status"), notiz: v("notiz") };
   if (ART[art].praktikum) Object.assign(neu, { umfang: v("umfang") ?? "", wunsch: v("wunsch") ?? "", pxl: v("pxl") ?? "", ub: v("ub") ?? "", ubZeit: v("ubZeit") ?? "", ubBis: v("ubBis") ?? "", ubOrt: v("ubOrt") ?? "", vbDatum: v("vbDatum") ?? "", vbZeit: v("vbZeit") ?? "", vbOrt: v("vbOrt") ?? "", avb: !!($("#f_avb") || {}).checked, aeb: !!($("#f_aeb") || {}).checked });
-  if ($("#f_wahl") && D.studis[sid] && $("#f_wahl").value !== wahlVon(D.studis[sid])) { const w = $("#f_wahl").value; if (!(await eintragen({ typ: "aendern", art: "studi", ref: sid, felder: { wahl: w, wpb: w === "BPAED" } }))) return; }
-  if (art === "BP" && $("#f_bms") && $("#f_bms").checked && D.studis[sid] && D.studis[sid].wahl !== "BPAED") await eintragen({ typ: "aendern", art: "studi", ref: sid, felder: { wahl: "BPAED", wpb: true } });
   if (art === "BP" && $("#f_bms")) Object.assign(neu, { bms: $("#f_bms").checked, bmsText: v("bmsText") ?? "", bmsPxl: v("bmsPxl") ?? "", bmsUmfang: v("bmsUmfang") ?? "", verkuerzt: $("#f_verkuerzt").checked });
   else if (art === "DP") Object.assign(neu, { datum: v("datum") ?? "", nachpruefung: !!($("#f_nachpruefung") || {}).checked });
-  else Object.assign(neu, { thema: v("thema") ?? "", abgabe: abgabeText(v("abgabe") ?? ""), ...(art === "IVA" && $("#f_ects") ? { ects: Number(v("ects")) } : {}) });
+  else if (!ART[art].praktikum) Object.assign(neu, { thema: v("thema") ?? "", abgabe: abgabeText(v("abgabe") ?? ""), ...(art === "IVA" && $("#f_ects") ? { ects: Number(v("ects")) } : {}) });
+  return neu;
+}
+/* Wahlpflicht einer Person setzen. Synergie BMS im BP heisst Berufspädagogik – wer davon weg will, hebt sie auf (nach Rückfrage). */
+async function wahlSetzen(sid, w) {
+  const s = D.studis[sid], bmsBP = Object.values(D.praktika).filter((p) => p.student === sid && p.art === "BP" && p.bms);
+  if (w !== "BPAED" && bmsBP.length) {
+    if (!confirm(`${nameVon(s)} hat beim Berufspraktikum die Synergie BMS – das gilt als Berufspädagogik.\nSynergie BMS aufheben, damit «${(WAHL.find((x) => x[0] === w) || [, w])[1]}» gilt?`)) return false;
+    for (const p of bmsBP) if (!(await eintragen({ typ: "aendern", art: "praktikum", ref: p.id, felder: { bms: false } }))) return false;
+  }
+  return !!(await eintragen({ typ: "aendern", art: "studi", ref: sid, felder: { wahl: w || null, wpb: w === "BPAED" } }));
+}
+async function praktikumSpeichern(id, sid) {
+  const v = (k) => { const el = $("#f_" + k); return el ? el.value.trim() : undefined; };
+  const neu = praktikumFormular(), art = neu.art;
+  // Stand mitziehen: PxL gewählt → angefragt, AVB liegt vor → AVB, Besuchsdatum → UB vereinbart (nie zurück, nie bei angerechnet)
+  if (ART[art].praktikum && neu.status !== "angerechnet") {
+    const reihe = STATUS_P.map((x) => x[0]), stufe = (k) => reihe.indexOf(k), vorher = neu.status;
+    if (neu.pxl && stufe(neu.status) < stufe("angefragt")) neu.status = "angefragt";
+    if (neu.avb && stufe(neu.status) < stufe("avb")) neu.status = "avb";
+    if (neu.ub && stufe(neu.status) < stufe("ub_geplant")) neu.status = "ub_geplant";
+    if (neu.status === "avb" && !neu.avb) neu.avb = true;
+    if (neu.status !== vorher) meldung("Stand nachgeführt: " + statusListe(art).find((x) => x[0] === neu.status)[1]);
+  }
+  if ($("#f_wahl") && D.studis[sid] && $("#f_wahl").value !== wahlVon(D.studis[sid])) { const w = $("#f_wahl").value; if (!(await wahlSetzen(sid, w))) return; }
+  if (art === "BP" && $("#f_bms") && $("#f_bms").checked && D.studis[sid] && D.studis[sid].wahl !== "BPAED") await eintragen({ typ: "aendern", art: "studi", ref: sid, felder: { wahl: "BPAED", wpb: true } });
   if (neu.semester === null) return meldung("Semester bitte als HS26 oder FS27 eintippen (oder leer lassen).");
   if (!statusListe(art).some((s) => s[0] === neu.status)) neu.status = "offen";
   // E-Mail/Telefon der PxL hier ergänzt → bei der PxL speichern
@@ -1916,7 +1947,11 @@ async function studiSpeichern(id) {
   const v = (k) => $("#s_" + k).value.trim();
   const neu = { name: v("name"), vorname: v("vorname"), start: semNorm(v("start")) || v("start").replace(/\s/g, "").toUpperCase(), profil: v("profil"), wahl: v("wahl"), wpb: v("wahl") === "BPAED", faecher: v("faecher"), pensum: v("pensum"), wohnort: v("wohnort"), kanton: v("kanton"), mail: v("mail"), abschluss: v("abschluss"), stand: v("stand"), bemerkung: v("bemerkung") };
   if (!neu.name) return meldung("Bitte einen Namen eintragen.");
-  if (id) { const f = unterschiede(D.studis[id], neu); if (Object.keys(f).length && !(await eintragen({ typ: "aendern", art: "studi", ref: id, felder: f }))) return; $("#dlg").close(); }
+  if (id) {
+    if (neu.wahl !== wahlVon(D.studis[id]) && !(await wahlSetzen(id, neu.wahl))) return;
+    delete neu.wahl; delete neu.wpb;
+    const f = unterschiede(D.studis[id], neu); if (Object.keys(f).length && !(await eintragen({ typ: "aendern", art: "studi", ref: id, felder: f }))) return; $("#dlg").close();
+  }
   else {
     const sid = neueId("s"); if (!(await eintragen({ typ: "neu", art: "studi", ref: sid, felder: neu }))) return;
     // Bausteine laut Profil gleich anlegen (ohne Semester)
@@ -1971,9 +2006,9 @@ async function pxlSpeichern(id) {
       if (pid && D.praktika[pid]) {
         const st = D.studis[D.praktika[pid].student];
         if (bms && st && st.wahl !== "BPAED") await eintragen({ typ: "aendern", art: "studi", ref: st.id, felder: { wahl: "BPAED", wpb: true } });
-        await eintragen({ typ: "aendern", art: "praktikum", ref: pid, felder }); return praktikumDialog(pid);
+        await eintragen({ typ: "aendern", art: "praktikum", ref: pid, felder }); const e = S.entwurf; S.entwurf = null; return praktikumDialog(pid, e ? Object.assign(e, felder) : null);
       }
-      if (S.vorlage) return praktikumDialog(null, Object.assign({}, S.vorlage, felder));
+      if (S.vorlage) { S.entwurf = null; return praktikumDialog(null, Object.assign({}, S.vorlage, felder)); }
     }
   }
   S.nachPxl = null; S.nachBms = false;
