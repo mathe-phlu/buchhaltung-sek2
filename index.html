@@ -134,6 +134,8 @@ select.beginn { font-size: 12px; padding: 0 2px; border-color: #ddd; }
 .dozm { display: inline-block; color: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; margin-right: 2px; line-height: 16px; }
 .dozm.vertr { background: #fff; border: 1.5px dashed; }
 .dozm.offen { background: #bbb; }
+.dozm.evtl { background: #fff; border: 1.5px dotted; opacity: .8; }
+.termine tr.provisorisch td { font-style: italic; opacity: .85; }
 .kachel.fertig { color: #557; font-size: 12px; } .kachel.fertig .k1 { font-weight: 500; }
 .raster td.zelle { min-width: 150px; max-width: 210px; }
 .st-weiss { background: #fff; border-left-color: #bbb; }
@@ -576,7 +578,8 @@ function dozMarken(p) {
   if (p.art === "DP") return "";   // Diplomprüfung: keine Zuteilung, keine Doz-Angabe
   const d = (p.doz || []).map((k) => `<span class="dozm" style="background:${dozFarbe(k)}">${esc(k)}</span>`).join("");
   const v = (p.vertretung || []).map((k) => `<span class="dozm vertr" style="border-color:${dozFarbe(k)};color:${dozFarbe(k)}" title="hat vertreten">${esc(k)}</span>`).join("");
-  return (d || `<span class="dozm offen" title="noch keine Doz">?</span>`) + v;
+  const e = (p.evtlVertretung || []).filter((k) => !(p.vertretung || []).includes(k)).map((k) => `<span class="dozm evtl" style="border-color:${dozFarbe(k)};color:${dozFarbe(k)}" title="springt evtl. ein – noch offen, wird nicht abgerechnet">${esc(k)}?</span>`).join("");
+  return (d || `<span class="dozm offen" title="noch keine Doz">?</span>`) + v + e;
 }
 /* Doz als Pillen zum Anklicken (ein- und ausschalten); bei zweien sind beide an */
 function dozPillen(klasse, gewaehlt, aktion = "") {
@@ -586,7 +589,8 @@ const gewaehlteDoz = (klasse) => [...document.querySelectorAll(`.dozwahl.${klass
 /* «wec; alh», «wec, alh», «wec alh» – alles gleich */
 function kuerzelListe(l) { return (Array.isArray(l) ? l : [l]).flatMap((x) => String(x || "").split(/[\s,;]+/)).filter(Boolean); }
 function dozText(p) { return ((p.doz || []).length ? p.doz.join("+") : "???") + ((p.vertretung || []).length ? " · vertr. " + p.vertretung.join("+") : ""); }
-function istMeins(p) { return (p.doz || []).includes(S.ich) || (p.vertretung || []).includes(S.ich); }
+/* «evtl.»: springt vielleicht ein – erscheint bei «nur meine», wird aber nicht abgerechnet (dafür «beteiligt») */
+function istMeins(p) { return (p.doz || []).includes(S.ich) || (p.vertretung || []).includes(S.ich) || (p.evtlVertretung || []).includes(S.ich); }
 const beteiligt = (p, k) => (p.doz || []).includes(k) || (p.vertretung || []).includes(k);
 function betreuungenVon(xid) { return Object.values(D.praktika).filter((p) => p.pxl === xid || p.bmsPxl === xid).sort((a, b) => semKey(b.semester) - semKey(a.semester)); }
 function verfVon(x, sem) { return (x.verfuegbar || {})[sem] || {}; }
@@ -796,8 +800,14 @@ function lektionenListe(p, knopf = true) {
     const rand = x.art !== "H" && (x === u[0] || x === u[u.length - 1]) && u.length > 2, b = istBesuch(p, x);
     return `<tr class="${b ? "gewaehlt" : ""}" style="${x.datum < heute ? "opacity:.5" : ""}"><td>${x.art === "H" ? "<span class='leise'>Hosp.</span>" : ""}</td><td>${wochentag(x.datum)} ${datumKurz(x.datum)}</td><td>${esc(x.von)}${x.bis ? "–" + esc(x.bis) : ""}</td><td>${esc(x.klasse || "")}</td><td>${x.raum ? "Zi. " + esc(x.raum) : ""}</td>
     <td>${x.notiz ? `<span class="mini">${esc(x.notiz)}</span>` : ""}${rand ? `<span class="mini" title="Laut Ablauf: Unterrichtsbesuch nach Möglichkeit nicht in der ersten und letzten Stunde"> ${x === u[0] ? "erste" : "letzte"} Lektion</span>` : ""}</td>
-    <td>${b ? "<b>Besuch</b>" : knopf && x.art !== "H" ? `<button class="klein" onclick="event.stopPropagation(); besuchWaehlen('${p.id}', ${l.indexOf(x)})">als Besuch</button>` : ""}</td></tr>`;
+    <td>${b ? "<b>Besuch</b>" : knopf && x.art !== "H" ? `<button class="klein" onclick="event.stopPropagation(); besuchWaehlen('${p.id}', ${l.indexOf(x)})">als Besuch</button>` : ""}${!p.ub && knopf && x.art !== "H" && x.datum >= heute ? (p.vorm === x.datum && (!p.vormZeit || p.vormZeit === x.von) ? ` <i class="leise">vorgemerkt</i>` : ` <button class="klein" title="Nur provisorisch vormerken (z.B. falls ich einspringe)" onclick="event.stopPropagation(); vormerken('${p.id}', ${l.indexOf(x)})">vormerken</button>`) : ""}</td></tr>`;
   }).join("")}</table>`;
+}
+/* Provisorisch vormerken: im offenen Praktikum-Fenster nur die Felder füllen (gespeichert wird mit «Speichern»), sonst gleich eintragen */
+async function vormerken(id, i) {
+  const l = D.praktika[id].lektionen[i], f = { vorm: l.datum, vormZeit: l.von || "", vormBis: l.bis || "", vormOrt: [l.klasse && "Kl. " + l.klasse, l.raum && "Zi. " + l.raum].filter(Boolean).join(", ") };
+  if ($("#f_vorm") && $("#dlg").open && $("#dlg").dataset.praktikum === id) { for (const [k, v] of Object.entries(f)) $("#f_" + k).value = v; meldung("Provisorisch vorgemerkt – mit «Speichern» übernehmen."); return; }
+  if (await eintragen({ typ: "aendern", art: "praktikum", ref: id, felder: Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v || null])) })) meldung("Provisorisch vorgemerkt.");
 }
 async function besuchWaehlen(id, i) {
   const p = D.praktika[id], l = p.lektionen[i];
@@ -924,6 +934,7 @@ function vStart() {
   const termine = [];
   for (const p of sicht) {
     if (p.ub && p.ub >= heute && !erledigt(p)) termine.push({ p, d: p.ub, z: p.ubZeit || "", bis: p.ubBis || "", was: p.art === "PP" ? "Prüfungslektion" : "Unterrichtsbesuch " + p.art, ort: p.ubOrt });
+    if (p.vorm && !p.ub && p.vorm >= heute && !erledigt(p)) termine.push({ p, d: p.vorm, z: p.vormZeit || "", bis: p.vormBis || "", was: "provisorisch: Besuch " + p.art, ort: p.vormOrt, prov: true });
     if (p.vbDatum && p.vbDatum >= heute) termine.push({ p, d: p.vbDatum, z: p.vbZeit || "", was: "Vorbesprechung " + p.art, ort: p.vbOrt });
     if (p.art === "DP" && p.datum && p.datum >= heute) termine.push({ p, d: p.datum, z: "", was: "Diplomprüfung" + (p.nachpruefung ? " (Nachprüfung)" : "") });
   }
@@ -943,7 +954,7 @@ function vStart() {
   <div class="leiste"><span class="gr"><span class="chip ${S.f.nurMeine ? "an" : ""}" onclick="filter('nurMeine', ${!S.f.nurMeine})">nur meine${S.ich ? " (" + esc(S.ich) + ")" : ""}</span></span><span class="leise klein">Semester ${sem}</span></div>
   ${!S.ich ? `<div class="warnung">Oben rechts «Ich bin» wählen.</div>` : ""}
   <div class="karte termine"><h3>${meine ? "Meine nächsten Termine" : "Nächste Termine"}</h3>
-    ${termine.length ? `<table>${termine.slice(0, 8).map((t) => { const x = D.pxl[t.p.pxl]; return `<tr class="klickbar" style="--tf:${terminFarbe(t.was)}" onclick="praktikumDialog('${t.p.id}')"><td class="tdatum" style="white-space:nowrap;width:110px"><b>${wochentag(t.d)} ${datumKurz(t.d)}</b><br>${esc(t.z)}${t.bis ? "–" + esc(t.bis) : ""}</td><td><span class="link" onclick="event.stopPropagation(); personZeigen('${t.p.student}')">${esc(nameVon(D.studis[t.p.student]))}</span> · ${esc(t.was)}${(t.p.doz || []).length > 1 || (t.p.vertretung || []).length ? " " + dozMarken(t.p) : ""}<br><span class="mini">${esc([x && schuleKurz(x), t.ort].filter(Boolean).join(" · "))}</span></td></tr>`; }).join("")}</table>${termine.length > 8 ? `<p class="mini">… und ${termine.length - 8} weitere</p>` : ""}` : `<p class="leise">Keine Termine.</p>`}</div>
+    ${termine.length ? `<table>${termine.slice(0, 8).map((t) => { const x = D.pxl[t.p.pxl]; return `<tr class="klickbar${t.prov ? " provisorisch" : ""}" style="--tf:${t.prov ? "#b0b0b0" : terminFarbe(t.was)}" onclick="praktikumDialog('${t.p.id}')"><td class="tdatum" style="white-space:nowrap;width:110px"><b>${wochentag(t.d)} ${datumKurz(t.d)}</b><br>${esc(t.z)}${t.bis ? "–" + esc(t.bis) : ""}</td><td><span class="link" onclick="event.stopPropagation(); personZeigen('${t.p.student}')">${esc(nameVon(D.studis[t.p.student]))}</span> · ${esc(t.was)}${(t.p.doz || []).length > 1 || (t.p.vertretung || []).length || (t.p.evtlVertretung || []).length ? " " + dozMarken(t.p) : ""}<br><span class="mini">${esc([x && schuleKurz(x), t.ort].filter(Boolean).join(" · "))}</span></td></tr>`; }).join("")}</table>${termine.length > 8 ? `<p class="mini">… und ${termine.length - 8} weitere</p>` : ""}` : `<p class="leise">Keine Termine.</p>`}</div>
   ${(() => { const kachelA = ([k, t, l]) => `<div class="aufg ${l.length ? "" : "null"} ${offen && offen[0] === k ? "an" : ""}" style="--af:${AUFG_STIL[k][0]}" ${l.length ? `onclick="filter('startOffen', '${offen && offen[0] === k ? "" : k}')"` : ""}><span class="zahl">${l.length}</span> <span class="sym">${AUFG_STIL[k][1]}</span><br><span class="klein">${t}</span></div>`;
     const gruppe = (titel, keys) => `<div class="agruppe"><div class="agtitel">${titel}</div><div class="kacheln-start">${aufgaben.filter((a) => keys.includes(a[0])).map(kachelA).join("")}</div></div>`;
     return istAdmin() ? `<div class="agruppen">${gruppe("Organisieren", ["suchen", "angefragt", "avb", "vb", "ub"])}${gruppe("Abschliessen", ["vorbei", "arbeiten", "archiv"])}</div>` : `<div class="kacheln-start">${aufgaben.map(kachelA).join("")}</div>`; })()}
@@ -1757,6 +1768,7 @@ function praktikumDialog(id, vorlage) {
       <label>Semester ${semFeld("f_semester", p.semester)}</label>
       ${p.art === "DP" ? "" : `<label>Doz ${dozPillen("f_doz", p.doz)}</label>`}
       ${p.art === "DP" ? "" : `<label title="Wer an Stelle der zugeteilten Person besucht hat – wird zusätzlich abgerechnet">Vertretung ${dozPillen("f_vertretung", p.vertretung)}</label>`}
+      ${p.art === "DP" ? "" : `<label title="Springt vielleicht ein – noch nicht sicher. Erscheint bei «nur meine» und in den Terminen, wird aber nicht abgerechnet. Hat man wirklich besucht: unter «Vertretung» anklicken.">evtl. ${dozPillen("f_evtl", p.evtlVertretung)}</label>`}
       <label>Stand ${sel("f_status", p.status, statusListe(p.art).map(([k, t]) => [k, t]))}</label>
     </div>
     ${istP ? `
@@ -1775,6 +1787,7 @@ function praktikumDialog(id, vorlage) {
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input id="f_ub" type="date" value="${esc(p.ub || "")}"> <input id="f_ubZeit" type="time" value="${esc(p.ubZeit || "")}"> – <input id="f_ubBis" type="time" value="${esc(p.ubBis || "")}"> <input id="f_ubOrt" value="${esc(p.ubOrt || "")}" placeholder="Klasse / Zimmer" size="14">
       ${p.ub && id ? `<button class="klein" onclick="besuchMitteilen('${id}')">✉ / 📅 mitteilen</button>` : ""}</div>
       ${p.ubText && !p.ub ? `<div class="mini">aus Excel: ${esc(p.ubText)}</div>` : ""}
+      ${p.ub ? "" : `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px" title="Nur vorgemerkt: erscheint grau unter den Terminen, zählt nicht als vereinbart"><span class="klein leise">provisorisch</span> <input id="f_vorm" type="date" value="${esc(p.vorm || "")}"> <input id="f_vormZeit" type="time" value="${esc(p.vormZeit || "")}"> – <input id="f_vormBis" type="time" value="${esc(p.vormBis || "")}"> <input id="f_vormOrt" value="${esc(p.vormOrt || "")}" placeholder="Klasse / Zimmer" size="14"></div>`}
       ${id ? `<details ${lekN && !p.ub ? "open" : ""} style="margin-top:4px"><summary class="klein">${lekN ? `${lekN} Lektionen aus der AVB – eine als Besuch wählen` : "Lektionen (noch keine)"}</summary>
         ${lektionenListe(p)}<div style="margin-top:3px"><button class="klein" onclick="lektionenDialog('${id}')">${lekN ? "bearbeiten" : "von Hand eintragen"}</button>${p.avbDatei ? ` <button class="klein" onclick="avbNeuLesen('${id}')">aus der AVB neu lesen</button>` : ""}</div></details>` : ""}</div>`
     : p.art === "DP" ? `<div class="form">${feld("f_datum", "Prüfungsdatum", p.datum, "date")}
@@ -1811,6 +1824,8 @@ function praktikumFormular() {
   const v = (k) => { const el = $("#f_" + k); return el ? el.value.trim() : undefined; };
   const art = v("art"), neu = { art, hinweis: v("hinweis") ?? "", semester: semNorm(v("semester")), doz: art === "DP" ? (D.einst.team || []).map((t) => t.kuerzel) : gewaehlteDoz("f_doz"), vertretung: art === "DP" ? [] : gewaehlteDoz("f_vertretung"), status: v("status"), notiz: v("notiz") };
   if (ART[art].praktikum) Object.assign(neu, { umfang: v("umfang") ?? "", wunsch: v("wunsch") ?? "", pxl: v("pxl") ?? "", ub: v("ub") ?? "", ubZeit: v("ubZeit") ?? "", ubBis: v("ubBis") ?? "", ubOrt: v("ubOrt") ?? "", vbDatum: v("vbDatum") ?? "", vbZeit: v("vbZeit") ?? "", vbOrt: v("vbOrt") ?? "", avb: !!($("#f_avb") || {}).checked, aeb: !!($("#f_aeb") || {}).checked });
+  if (art !== "DP") neu.evtlVertretung = gewaehlteDoz("f_evtl");
+  if ($("#f_vorm")) Object.assign(neu, { vorm: v("vorm"), vormZeit: v("vormZeit"), vormBis: v("vormBis"), vormOrt: v("vormOrt") });
   if (art === "BP" && $("#f_bms")) Object.assign(neu, { bms: $("#f_bms").checked, bmsText: v("bmsText") ?? "", bmsPxl: v("bmsPxl") ?? "", bmsUmfang: v("bmsUmfang") ?? "", verkuerzt: $("#f_verkuerzt").checked });
   else if (art === "DP") Object.assign(neu, { datum: v("datum") ?? "", nachpruefung: !!($("#f_nachpruefung") || {}).checked });
   else if (!ART[art].praktikum) Object.assign(neu, { thema: v("thema") ?? "", abgabe: abgabeText(v("abgabe") ?? ""), ...(art === "IVA" && $("#f_ects") ? { ects: Number(v("ects")) } : {}) });
