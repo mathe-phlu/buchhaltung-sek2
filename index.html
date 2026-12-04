@@ -438,6 +438,23 @@ const avbLink = (p) => (p.avbDatei ? `<span class="link" title="${esc(p.avbDatei
 // weitere AVBs zum selben Praktikum (z.B. Fortsetzung nach den Ferien): Feld avbWeitere = [{ datei, titel }]
 const weitereAvbLinks = (p) => (p.avbWeitere || []).map((w) => `<span class="link" title="${esc(w.datei)}" onclick="event.stopPropagation(); avbOeffnen(${esc(JSON.stringify(w.datei))})">📄 ${esc(w.titel || "weitere AVB")}</span>`).join(" · ");
 const bmsAvbLink = (p) => (p.bmsAvbDatei ? `<span class="link" title="${esc(p.bmsAvbDatei)}" onclick="event.stopPropagation(); avbOeffnen(${esc(JSON.stringify(p.bmsAvbDatei))})">📄 AVB BMS</span>` : "");
+/* Prüfungspraktikum: Bewertungsformular liegt unter «Bewertungen/<Semester>/» (Feld bewDatei); Note im Feld «note» (PP und DP) */
+function bewWaehlen(id) { const i = document.createElement("input"); i.type = "file"; i.accept = ".pdf,.docx,.doc,.xlsx,.jpg,.jpeg,.png,.heic"; i.onchange = () => i.files[0] && bewHochladen(id, i.files[0]); i.click(); }
+async function bewHochladen(id, datei) {
+  if (!S.ich) return meldung("Bitte oben rechts «Ich bin» wählen.");
+  const p = D.praktika[id], s = D.studis[p.student], sem = p.semester || "ohne Semester";
+  const endung = (datei.name.match(/\.[a-z0-9]+$/i) || [".pdf"])[0].toLowerCase(), basis = dateiName(`Bewertung ${s.name} ${s.vorname} ${p.art} ${sem}`);
+  let pfad, nr = 1;
+  while (true) { pfad = `Bewertungen/${sem}/${basis}${nr > 1 ? ` (${nr})` : ""}${endung}`; try { await wurzelDatei(pfad); nr++; } catch (e) { break; } }
+  try { const w = await (await wurzelDatei(pfad, true)).createWritable(); await w.write(datei); await w.close(); }
+  catch (e) { return meldung("Hochladen ging nicht: " + e.message); }
+  if (!(await eintragen({ typ: "aendern", art: "praktikum", ref: id, felder: { bewDatei: pfad, bewQuelle: datei.name } }))) return;
+  meldung("Bewertungsformular abgelegt: " + pfad);
+  // offenes Fenster neu zeichnen, ungespeicherte Eingaben (z.B. die Note) bleiben stehen
+  if ($("#dlg").open && $("#dlg").dataset.praktikum === id) { const e = praktikumFormular(); if (e.semester === null) delete e.semester; praktikumDialog(id, e); }
+}
+const bewLink = (p) => (p.bewDatei ? `<span class="link" title="${esc(p.bewDatei)}" onclick="event.stopPropagation(); avbOeffnen(${esc(JSON.stringify(p.bewDatei))})">📝 Bewertung</span>` : "");
+const noteFeld = (p) => `<input id="f_note" value="${esc(p.note || "")}" placeholder="z.B. 5.5" size="6" title="Note (Skala 1–6) oder z.B. «erfüllt»">`;
 /* Termin des Unterrichtsbesuchs mit Uhrzeit */
 const ubText = (p) => (p.ub ? `${datumKurz(p.ub)}${p.ubZeit ? ", " + p.ubZeit + (p.ubBis ? "–" + p.ubBis : "") + " Uhr" : ""}` : "");
 const pxlKontakt = (x) => (x ? [x.mail ? `<a class="link" href="mailto:${esc(x.mail.trim())}" onclick="event.stopPropagation()">${esc(x.mail.trim())}</a>` : `<span class="nein">E-Mail fehlt</span>`, x.tel ? esc(x.tel) : ""].filter(Boolean).join(" · ") : "");
@@ -1789,8 +1806,11 @@ function praktikumDialog(id, vorlage) {
       ${p.ubText && !p.ub ? `<div class="mini">aus Excel: ${esc(p.ubText)}</div>` : ""}
       ${p.ub ? "" : `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px" title="Nur vorgemerkt: erscheint grau unter den Terminen, zählt nicht als vereinbart"><span class="klein leise">provisorisch</span> <input id="f_vorm" type="date" value="${esc(p.vorm || "")}"> <input id="f_vormZeit" type="time" value="${esc(p.vormZeit || "")}"> – <input id="f_vormBis" type="time" value="${esc(p.vormBis || "")}"> <input id="f_vormOrt" value="${esc(p.vormOrt || "")}" placeholder="Klasse / Zimmer" size="14"></div>`}
       ${id ? `<details ${lekN && !p.ub ? "open" : ""} style="margin-top:4px"><summary class="klein">${lekN ? `${lekN} Lektionen aus der AVB – eine als Besuch wählen` : "Lektionen (noch keine)"}</summary>
-        ${lektionenListe(p)}<div style="margin-top:3px"><button class="klein" onclick="lektionenDialog('${id}')">${lekN ? "bearbeiten" : "von Hand eintragen"}</button>${p.avbDatei ? ` <button class="klein" onclick="avbNeuLesen('${id}')">aus der AVB neu lesen</button>` : ""}</div></details>` : ""}</div>`
-    : p.art === "DP" ? `<div class="form">${feld("f_datum", "Prüfungsdatum", p.datum, "date")}
+        ${lektionenListe(p)}<div style="margin-top:3px"><button class="klein" onclick="lektionenDialog('${id}')">${lekN ? "bearbeiten" : "von Hand eintragen"}</button>${p.avbDatei ? ` <button class="klein" onclick="avbNeuLesen('${id}')">aus der AVB neu lesen</button>` : ""}</div></details>` : ""}</div>
+    ${p.art === "PP" ? `<div class="abschnitt"><h4>Bewertung</h4>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="klein">Note</span> ${noteFeld(p)}${p.bewDatei ? ` · ${bewLink(p)}` : ""}
+      ${id ? `<span class="ablage klein-ablage" ondragover="event.preventDefault(); this.classList.add('drueber')" ondragleave="this.classList.remove('drueber')" ondrop="event.preventDefault(); this.classList.remove('drueber'); event.dataTransfer.files[0] && bewHochladen('${id}', event.dataTransfer.files[0])" onclick="bewWaehlen('${id}')">↑ Bewertungsformular ${p.bewDatei ? "ersetzen" : "hochladen"} (hierher ziehen)</span>` : `<span class="mini"> Hochladen nach dem ersten Speichern.</span>`}</div></div>` : ""}`
+    : p.art === "DP" ? `<div class="form">${feld("f_datum", "Prüfungsdatum", p.datum, "date")}<label>Note</label><span>${noteFeld(p)}</span>
         <label>Termin</label><span class="klein">${dpTermin(p) ? `<b>${dpTermin(p)}</b> (${dpTermin(p) === "Herbst" ? "September/Januar" : "Juni/Juli"}) – aus dem Semester` : "Semester wählen"}</span>
         <label>Nachprüfung</label><label class="ohne"><input type="checkbox" id="f_nachpruefung" ${p.nachpruefung ? "checked" : ""}> dies ist eine Nachprüfung</label></div>
         ${id && p.status === "nachpruefung" && !Object.values(D.praktika).some((q) => q.student === p.student && q.art === "DP" && q.nachpruefung && q.id !== p.id) ? `<p><button class="klein" onclick="praktikumDialog(null, { student: '${p.student}', art: 'DP', status: 'offen', nachpruefung: true, doz: ${esc(JSON.stringify(p.doz || []))} })">＋ Nachprüfung anlegen</button></p>` : ""}`
@@ -1825,6 +1845,7 @@ function praktikumFormular() {
   const art = v("art"), neu = { art, hinweis: v("hinweis") ?? "", semester: semNorm(v("semester")), doz: art === "DP" ? (D.einst.team || []).map((t) => t.kuerzel) : gewaehlteDoz("f_doz"), vertretung: art === "DP" ? [] : gewaehlteDoz("f_vertretung"), status: v("status"), notiz: v("notiz") };
   if (ART[art].praktikum) Object.assign(neu, { umfang: v("umfang") ?? "", wunsch: v("wunsch") ?? "", pxl: v("pxl") ?? "", ub: v("ub") ?? "", ubZeit: v("ubZeit") ?? "", ubBis: v("ubBis") ?? "", ubOrt: v("ubOrt") ?? "", vbDatum: v("vbDatum") ?? "", vbZeit: v("vbZeit") ?? "", vbOrt: v("vbOrt") ?? "", avb: !!($("#f_avb") || {}).checked, aeb: !!($("#f_aeb") || {}).checked });
   if (art !== "DP") neu.evtlVertretung = gewaehlteDoz("f_evtl");
+  if ($("#f_note")) neu.note = v("note");
   if ($("#f_vorm")) Object.assign(neu, { vorm: v("vorm"), vormZeit: v("vormZeit"), vormBis: v("vormBis"), vormOrt: v("vormOrt") });
   if (art === "BP" && $("#f_bms")) Object.assign(neu, { bms: $("#f_bms").checked, bmsText: v("bmsText") ?? "", bmsPxl: v("bmsPxl") ?? "", bmsUmfang: v("bmsUmfang") ?? "", verkuerzt: $("#f_verkuerzt").checked });
   else if (art === "DP") Object.assign(neu, { datum: v("datum") ?? "", nachpruefung: !!($("#f_nachpruefung") || {}).checked });
@@ -1886,6 +1907,7 @@ function personZeichnen() {
       if (p.ub && !erledigt(p)) aktionen.push(`<button class="klein" title="Mail-Entwurf und Outlook-Termin" onclick="besuchMitteilen('${p.id}')">✉ / 📅</button>`);
       if (x && x.mail && !erledigt(p)) aktionen.push(`<a class="link klein" href="mailto:${esc(x.mail.trim())}">✉ PxL</a>`);
     }
+    if (p.art === "PP" || p.art === "DP") { if (p.note) aktionen.push(`<b class="klein">Note ${esc(p.note)}</b>`); if (p.bewDatei) aktionen.push(bewLink(p)); else if (p.art === "PP" && p.ub && p.ub <= heuteIso()) aktionen.push(`<button class="klein" onclick="bewWaehlen('${p.id}')">↑ Bewertung</button>`); }
     aktionen.push(`<button class="klein" onclick="praktikumDialog('${p.id}')">öffnen</button>`);
     const lek = (p.lektionen || []).length && !erledigt(p) ? `<details ${p.ub ? "" : "open"}><summary class="klein">${p.lektionen.length} Lektionen aus der AVB${p.ub ? "" : " – eine als Besuch wählen"}</summary>${lektionenListe(p)}</details>` : "";
     return `<div class="gross"><div class="gtitel">${esc(ART[p.art].name)}${p.zusatz ? " (zusätzlich)" : ""}</div>${kachel(p)}<div class="gakt">${aktionen.join(" ")}</div>${lek}</div>`;
