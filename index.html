@@ -938,7 +938,7 @@ function willkommen() {
 }
 
 /* ---------- Start ---------- */
-/* Farben und Symbole der Aufgaben auf dem Start (Rike: etwas farbenfroher; für Admin) */
+/* Farben und Symbole der Aufgaben auf dem Start (Rike: etwas farbenfroher; seit 5.12. für alle, auch Christof) */
 const AUFG_STIL = { suchen: ["#d0453a", "🔎"], angefragt: ["#e8892b", "✉️"], avb: ["#c9a227", "📄"], vb: ["#2f7fc1", "🗣️"], ub: ["#16938f", "📅"], vorbei: ["#3c9a5a", "✓"], arbeiten: ["#5b5fd0", "✎"], archiv: ["#8a8a8a", "🗄️"] };
 const terminFarbe = (was) => (/Prüfungslektion/.test(was) ? "#d0453a" : /Vorbesprechung/.test(was) ? "#2f7fc1" : /Diplom/.test(was) ? "#7b4fa3" : "#e8a317");
 function vStart() {
@@ -967,14 +967,14 @@ function vStart() {
     ["archiv", "Fertig – ins Archiv?", Object.values(D.studis).filter((s) => !istArchiv(s) && alleFertig(s)), (s) => `<li><span class="link" onclick="personZeigen('${s.id}')">${esc(nameVon(s))}</span> <button class="klein" onclick="archivieren('${s.id}', true)">ins Archiv</button></li>`],
   ];
   const offen = aufgaben.find((x) => x[0] === S.f.startOffen && x[2].length);
-  return `<div class="${istAdmin() ? "bunt" : ""}"><h2>Was ansteht</h2>
+  return `<div class="bunt"><h2>Was ansteht</h2>
   <div class="leiste"><span class="gr"><span class="chip ${S.f.nurMeine ? "an" : ""}" onclick="filter('nurMeine', ${!S.f.nurMeine})">nur meine${S.ich ? " (" + esc(S.ich) + ")" : ""}</span></span><span class="leise klein">Semester ${sem}</span></div>
   ${!S.ich ? `<div class="warnung">Oben rechts «Ich bin» wählen.</div>` : ""}
   <div class="karte termine"><h3>${meine ? "Meine nächsten Termine" : "Nächste Termine"}</h3>
     ${termine.length ? `<table>${termine.slice(0, 8).map((t) => { const x = D.pxl[t.p.pxl]; return `<tr class="klickbar${t.prov ? " provisorisch" : ""}" style="--tf:${t.prov ? "#b0b0b0" : terminFarbe(t.was)}" onclick="praktikumDialog('${t.p.id}')"><td class="tdatum" style="white-space:nowrap;width:110px"><b>${wochentag(t.d)} ${datumKurz(t.d)}</b><br>${esc(t.z)}${t.bis ? "–" + esc(t.bis) : ""}</td><td><span class="link" onclick="event.stopPropagation(); personZeigen('${t.p.student}')">${esc(nameVon(D.studis[t.p.student]))}</span> · ${esc(t.was)}${(t.p.doz || []).length > 1 || (t.p.vertretung || []).length || (t.p.evtlVertretung || []).length ? " " + dozMarken(t.p) : ""}<br><span class="mini">${esc([x && schuleKurz(x), t.ort].filter(Boolean).join(" · "))}</span></td></tr>`; }).join("")}</table>${termine.length > 8 ? `<p class="mini">… und ${termine.length - 8} weitere</p>` : ""}` : `<p class="leise">Keine Termine.</p>`}</div>
   ${(() => { const kachelA = ([k, t, l]) => `<div class="aufg ${l.length ? "" : "null"} ${offen && offen[0] === k ? "an" : ""}" style="--af:${AUFG_STIL[k][0]}" ${l.length ? `onclick="filter('startOffen', '${offen && offen[0] === k ? "" : k}')"` : ""}><span class="zahl">${l.length}</span> <span class="sym">${AUFG_STIL[k][1]}</span><br><span class="klein">${t}</span></div>`;
     const gruppe = (titel, keys) => `<div class="agruppe"><div class="agtitel">${titel}</div><div class="kacheln-start">${aufgaben.filter((a) => keys.includes(a[0])).map(kachelA).join("")}</div></div>`;
-    return istAdmin() ? `<div class="agruppen">${gruppe("Organisieren", ["suchen", "angefragt", "avb", "vb", "ub"])}${gruppe("Abschliessen", ["vorbei", "arbeiten", "archiv"])}</div>` : `<div class="kacheln-start">${aufgaben.map(kachelA).join("")}</div>`; })()}
+    return `<div class="agruppen">${gruppe("Organisieren", ["suchen", "angefragt", "avb", "vb", "ub"])}${gruppe("Abschliessen", ["vorbei", "arbeiten", "archiv"])}</div>`; })()}
   ${offen ? `<div class="karte aliste" style="--af:${AUFG_STIL[offen[0]][0]}"><h3>${AUFG_STIL[offen[0]][1]} ${offen[1]}</h3><ul>${offen[2].map(offen[3]).join("")}</ul></div>` : `<p class="leise klein">Eine Kachel anklicken, um die Liste zu sehen.</p>`}</div>`;
 }
 async function schnell(id, status) {
@@ -2102,7 +2102,7 @@ const RG_SCHRITTE = [
   { teil: "Überblick", ziel: "#ich", titel: "Wer bin ich?", text: "<ul><li>Hier dein Kürzel wählen (<b>wec</b>). Alles, was du änderst, wird unter deinem Kürzel gespeichert – nie überschreibt jemand etwas von anderen.</li><li>Im Beispiel bist du schon wec.</li></ul>", ansicht: "start" },
   { teil: "Überblick", ziel: "#nav", titel: "Die Reiter", text: "<ul><li><b>Start</b>: was ansteht.</li><li><b>Studierende</b>: der Verlauf aller Personen, wie die Excel-Liste.</li><li><b>Praxislehrpersonen</b>: Verfügbarkeit, Hinweise, wer wen betreut hat.</li><li><b>Zuteilung</b>: Praxislehrpersonen anfragen und zuteilen.</li><li><b>⚙ Einstellungen</b>: Team, Profile.</li></ul>", ansicht: "start" },
   { teil: "Überblick", ziel: ".karte.termine", titel: "Start: deine nächsten Termine", text: "<ul><li>Unterrichtsbesuche, Prüfungslektionen, Vorbesprechungen und Diplomprüfungen – deine, wenn «nur meine» an ist.</li><li>Eine Zeile anklicken öffnet das Praktikum, der Name die Person.</li></ul>", ansicht: "start" },
-  { teil: "Überblick", ziel: ".kacheln-start", titel: "Start: was zu tun ist", text: "<ul><li>Jede Kachel zählt eine Aufgabe: <b>PxL finden</b>, <b>Angefragt</b>, <b>AVB ausstehend</b>, <b>Vorbesprechung vereinbaren</b>, <b>UB vereinbaren</b>, <b>Besuch vorbei – abschliessen?</b> …</li><li>Anklicken zeigt die Liste darunter.</li></ul>", ansicht: "start", vorher: () => { S.f.startOffen = "suchen"; zeichnen(); } },
+  { teil: "Überblick", ziel: ".agruppen", titel: "Start: was zu tun ist", text: "<ul><li>Jede Kachel zählt eine Aufgabe: <b>PxL finden</b>, <b>Angefragt</b>, <b>AVB ausstehend</b>, <b>Vorbesprechung vereinbaren</b>, <b>UB vereinbaren</b>, <b>Besuch vorbei – abschliessen?</b> …</li><li>Anklicken zeigt die Liste darunter.</li></ul>", ansicht: "start", vorher: () => { S.f.startOffen = "suchen"; zeichnen(); } },
   // --- 2 Studierende
   { teil: "Studierende", ziel: ".filter", titel: "Studierende: suchen und filtern", text: "<ul><li>Suchen nach Name, Ort, PxL oder Thema.</li><li>Filtern nach Personen (im Studium / Archiv), Doz, Semester (eintippen, z.B. «hs26») und Stand. Darunter steht, welche Filter aktiv sind – «zurücksetzen» hebt sie auf.</li></ul>", ansicht: "studierende" },
   { teil: "Studierende", ziel: () => rgKachel(".st-gelb") || rgKachel(), titel: "Eine Kachel lesen", text: "<ul><li>Oben: <b>wer begleitet</b> (Pille <span class='dozm' style='background:#2a5db0'>wec</span> blau, <span class='dozm' style='background:#7b4fa3'>alh</span> lila; gestrichelt = Vertretung), Semester, Umfang.</li><li>Darunter die <b>Praxislehrperson</b> und ihre <b>Schule</b>, dann der Stand. Alle Kästchen sind gleich hoch.</li><li>Oben rechts: <b>📄</b> öffnet die AVB direkt, <b>ⓘ</b> blendet Hinweise ein.</li><li>Abgetrennt der <b>Besuch</b> mit Tag und Zeit – oder <b>⚠ UB vereinbaren</b>.</li><li>Farbe = Stand: weiss zu organisieren, rot PxL suchen/angefragt, gelb läuft, grün fertig, grau entfällt.</li></ul>", ansicht: "studierende" },
